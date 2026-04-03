@@ -1,0 +1,25 @@
+version: "3.8"
+
+# Demo 6: WebSocket Real-Time Chat
+#
+# HOW TO RUN:
+#   docker compose up --build
+#   Open client/index.html in 2+ browser tabs
+#   Type messages — they appear instantly in all tabs (no polling!)
+#   Check DevTools → Network → WS tab to see the 101 Upgrade
+
+services:
+  ws-server:
+    build: ./server
+    container_name: websocket-server
+    ports:
+      - "8765:8765"
+
+  # Static file server for the chat UI
+  web:
+    image: nginx:alpine
+    container_name: websocket-web
+    ports:
+      - "8080:80"
+    volumes:
+      - ./client:/usr/share/nginx/html:ro

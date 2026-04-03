@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Client-Server Communication — Full Guide</title>
+<style>
+  /* ───────────────────  RESET & BASE  ─────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0d1117;
+    --surface:  #161b22;
+    --border:   #30363d;
+    --blue:     #58a6ff;
+    --purple:   #bc8cff;
+    --green:    #3fb950;
+    --yellow:   #f0c93a;
+    --orange:   #ff9500;
+    --red:      #f85149;
+    --cyan:     #39d0d8;
+    --text:     #e6edf3;
+    --muted:    #8b949e;
+    --grad1:    linear-gradient(135deg,#1a1f2e 0%,#0d1117 100%);
+  }
+
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+
+  /* ───────────────────  SLIDE ENGINE  ─────────────────── */
+  .deck { position: relative; width: 100vw; height: 100vh; }
+
+  .slide {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 60px 80px;
+    opacity: 0; pointer-events: none;
+    transition: opacity .45s ease, transform .45s ease;
+    transform: translateY(24px);
+    background: var(--grad1);
+    overflow: hidden;
+  }
+  .slide.active  { opacity: 1; pointer-events: all; transform: translateY(0); }
+  .slide.leaving { opacity: 0; transform: translateY(-24px); }
+
+  /* decorative corner glow */
+  .slide::before {
+    content: '';
+    position: absolute; top: -200px; left: -200px;
+    width: 500px; height: 500px;
+    background: radial-gradient(circle, rgba(88,166,255,.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  /* ───────────────────  PROGRESS BAR  ─────────────────── */
+  #progress-bar {
+    position: fixed; bottom: 0; left: 0; height: 4px;
+    background: linear-gradient(90deg, var(--blue), var(--purple));
+    transition: width .4s ease; z-index: 100;
+  }
+
+  /* ───────────────────  SLIDE COUNTER  ─────────────────── */
+  #counter {
+    position: fixed; bottom: 18px; right: 28px;
+    font-size: .8rem; color: var(--muted); z-index: 100;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ───────────────────  NAV BUTTONS  ─────────────────── */
+  .nav-btn {
+    position: fixed; bottom: 28px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 22px; border-radius: 8px;
+    cursor: pointer; font-size: .9rem; z-index: 100;
+    transition: background .2s, border-color .2s;
+  }
+  .nav-btn:hover { background: #21262d; border-color: var(--blue); }
+  #btn-prev { left: 28px; }
+  #btn-next { left: 120px; }
+
+  /* ───────────────────  TYPOGRAPHY  ─────────────────── */
+  .title-big {
+    font-size: clamp(2.2rem, 4vw, 3.4rem);
+    font-weight: 800; line-height: 1.15;
+    background: linear-gradient(90deg, var(--blue), var(--purple));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    text-align: center; margin-bottom: .6rem;
+  }
+  .subtitle { font-size: 1.1rem; color: var(--muted); text-align: center; margin-bottom: 2rem; }
+
+  .section-tag {
+    font-size: .75rem; font-weight: 700; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--blue);
+    background: rgba(88,166,255,.12); border: 1px solid rgba(88,166,255,.3);
+    display: inline-block; padding: 4px 12px; border-radius: 20px; margin-bottom: 16px;
+  }
+
+  h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 700; margin-bottom: .4rem; }
+  h3 { font-size: 1.15rem; font-weight: 600; color: var(--blue); margin: 1.2rem 0 .5rem; }
+
+  p, li { font-size: 1rem; line-height: 1.7; color: #c9d1d9; }
+  .big-p { font-size: 1.15rem; }
+
+  em { color: var(--yellow); font-style: normal; }
+  strong { color: var(--text); }
+
+  /* ───────────────────  CARDS & GRIDS  ─────────────────── */
+  .card-grid {
+    display: grid; gap: 16px; width: 100%; max-width: 960px;
+  }
+  .card-grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .card-grid-3 { grid-template-columns: repeat(3, 1fr); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; position: relative; overflow: hidden;
+  }
+  .card::after {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .card.blue::after   { background: var(--blue); }
+  .card.purple::after { background: var(--purple); }
+  .card.green::after  { background: var(--green); }
+  .card.yellow::after { background: var(--yellow); }
+  .card.orange::after { background: var(--orange); }
+  .card.red::after    { background: var(--red); }
+
+  .card h3 { margin-top: 0; }
+  .card li  { font-size: .9rem; }
+  .card ul  { padding-left: 18px; }
+
+  /* ───────────────────  STEP LIST  ─────────────────── */
+  .steps { list-style: none; padding: 0; width: 100%; max-width: 700px; }
+  .steps li {
+    display: flex; align-items: flex-start; gap: 16px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 18px; margin-bottom: 10px;
+    font-size: .95rem;
+  }
+  .step-num {
+    min-width: 28px; height: 28px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: .85rem;
+    background: rgba(88,166,255,.15); color: var(--blue);
+    border: 1px solid rgba(88,166,255,.3); flex-shrink: 0;
+  }
+
+  /* ───────────────────  TAG BADGES  ─────────────────── */
+  .tag {
+    display: inline-block; padding: 3px 10px; border-radius: 20px;
+    font-size: .78rem; font-weight: 600; margin: 2px;
+  }
+  .tag-blue   { background:rgba(88,166,255,.15);  color:var(--blue);   border:1px solid rgba(88,166,255,.3); }
+  .tag-green  { background:rgba(63,185,80,.15);   color:var(--green);  border:1px solid rgba(63,185,80,.3); }
+  .tag-red    { background:rgba(248,81,73,.15);   color:var(--red);    border:1px solid rgba(248,81,73,.3); }
+  .tag-yellow { background:rgba(240,201,58,.15);  color:var(--yellow); border:1px solid rgba(240,201,58,.3); }
+  .tag-purple { background:rgba(188,140,255,.15); color:var(--purple); border:1px solid rgba(188,140,255,.3); }
+  .tag-orange { background:rgba(255,149,0,.15);   color:var(--orange); border:1px solid rgba(255,149,0,.3); }
+
+  /* ───────────────────  DIAGRAM: HANDSHAKE  ─────────────────── */
+  .handshake-diagram {
+    display: flex; align-items: flex-start; gap: 0; width: 100%; max-width: 620px; margin-top: 10px;
+  }
+  .hs-col { display: flex; flex-direction: column; align-items: center; gap: 0; flex: 1; }
+  .hs-actor {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 20px; font-weight: 700;
+    font-size: .9rem; text-align: center; width: 100%; margin-bottom: 0;
+  }
+  .hs-line { width: 2px; background: var(--border); flex: 1; min-height: 140px; margin-top: 1px; }
+  .hs-arrows { flex: 2; display: flex; flex-direction: column; justify-content: space-around; padding: 0 8px; gap: 8px; }
+  .hs-arrow {
+    display: flex; align-items: center; gap: 10px;
+    font-size: .82rem; font-weight: 600;
+  }
+  .hs-arrow .label {
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 5px 10px; border-radius: 6px; white-space: nowrap; flex-shrink: 0;
+  }
+  .hs-arrow .arrow-line { flex: 1; height: 2px; background: var(--blue); position: relative; }
+  .hs-arrow .arrow-line.rev { background: var(--purple); }
+  .hs-arrow .arrow-line::after {
+    content: '▶'; position: absolute; right: -4px; top: -8px;
+    color: var(--blue); font-size: .7rem;
+  }
+  .hs-arrow .arrow-line.rev::after { content: '◀'; right: auto; left: -4px; color: var(--purple); }
+
+  /* ───────────────────  HTTP TIMELINE  ─────────────────── */
+  .http-timeline {
+    display: flex; align-items: flex-start; gap: 0; width: 100%; max-width: 900px;
+  }
+  .http-era {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 6px;
+  }
+  .http-badge {
+    padding: 6px 14px; border-radius: 20px; font-weight: 700; font-size: .85rem;
+  }
+  .http-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px; text-align: center; font-size: .82rem; width: 100%;
+    color: #c9d1d9; line-height: 1.5;
+  }
+  .http-arrow { color: var(--muted); font-size: 1.4rem; padding-top: 30px; }
+
+  /* ───────────────────  COMPARISON TABLE  ─────────────────── */
+  table { border-collapse: collapse; width: 100%; max-width: 860px; font-size: .9rem; }
+  thead th {
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 12px 16px; text-align: left; color: var(--blue); font-weight: 700;
+  }
+  tbody td {
+    border: 1px solid var(--border); padding: 11px 16px; background: #0d1117;
+    vertical-align: top; line-height: 1.5;
+  }
+  tbody tr:hover td { background: #161b22; }
+
+  /* ───────────────────  ANALOGY BOX  ─────────────────── */
+  .analogy {
+    background: rgba(240,201,58,.07); border: 1px solid rgba(240,201,58,.25);
+    border-left: 4px solid var(--yellow); border-radius: 0 8px 8px 0;
+    padding: 12px 18px; margin: 12px 0; font-size: .92rem; color: #c9d1d9;
+    max-width: 820px; width: 100%;
+  }
+  .analogy::before { content: '🍔  '; }
+
+  /* ───────────────────  TWO-COL LAYOUT  ─────────────────── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; width: 100%; max-width: 960px; }
+
+  /* ───────────────────  TITLE SLIDE EXTRAS  ─────────────────── */
+  .title-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 8px 18px; font-size: .9rem; color: var(--muted);
+    margin: 6px;
+  }
+  .title-pill span { color: var(--text); font-weight: 600; }
+
+  /* ───────────────────  CHECKLIST  ─────────────────── */
+  .checklist { list-style: none; padding: 0; max-width: 700px; width: 100%; }
+  .checklist li {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 12px 16px; margin-bottom: 8px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    font-size: .95rem;
+  }
+  .check-icon { color: var(--green); font-size: 1.1rem; flex-shrink: 0; }
+
+  /* ───────────────────  FLOW DIAGRAM  ─────────────────── */
+  .flow { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 560px; }
+  .flow-step {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 16px; font-size: .88rem;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .flow-step .n {
+    min-width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(88,166,255,.15); color: var(--blue);
+    font-size: .78rem; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .flow-connector { text-align: center; color: var(--muted); font-size: .8rem; }
+
+  /* ───────────────────  KEYWORD GLOW  ─────────────────── */
+  .kw   { color: var(--blue); font-weight: 700; }
+  .kw-g { color: var(--green); font-weight: 700; }
+  .kw-y { color: var(--yellow); font-weight: 700; }
+  .kw-p { color: var(--purple); font-weight: 700; }
+  .kw-o { color: var(--orange); font-weight: 700; }
+  .kw-r { color: var(--red); font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div id="progress-bar"></div>
+<div id="counter"></div>
+<button class="nav-btn" id="btn-prev">← Prev</button>
+<button class="nav-btn" id="btn-next">Next →</button>
+
+<div class="deck">
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 0 — TITLE
+  ══════════════════════════════════════════════════ -->
+  <section class="slide active">
+    <div class="section-tag">Full Deep-Dive Guide</div>
+    <div class="title-big">Client-Server Communication<br>Protocols & Connections</div>
+    <p class="subtitle">How machines talk to each other — from zero to production-ready</p>
+    <div style="margin-top:24px; display:flex; flex-wrap:wrap; justify-content:center; gap:8px;">
+      <div class="title-pill">🔌 <span>TCP &amp; UDP</span></div>
+      <div class="title-pill">🔒 <span>TLS</span></div>
+      <div class="title-pill">🌐 <span>HTTP 1→2→3</span></div>
+      <div class="title-pill">⚡ <span>WebSockets</span></div>
+      <div class="title-pill">🛠 <span>REST · GraphQL · gRPC</span></div>
+    </div>
+    <div class="analogy" style="margin-top:28px; max-width:600px;">
+      Throughout this guide we use one analogy: <strong>The Restaurant Delivery System</strong>.
+      Client = you (hungry customer) · Server = the restaurant · Network = the road.
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 1 — FUNDAMENTALS
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 1</div>
+    <h2>Zero-Assumption Fundamentals</h2>
+    <p class="subtitle" style="margin-bottom:20px;">Core vocabulary before we dive into protocols</p>
+    <div class="card-grid card-grid-3" style="max-width:960px;">
+      <div class="card blue">
+        <h3>📦 Packet</h3>
+        <p style="font-size:.88rem;">Data split into small chunks. <em>Like sending a 10-course meal in separate manageable boxes.</em></p>
+      </div>
+      <div class="card purple">
+        <h3>🚪 Port &amp; Socket</h3>
+        <p style="font-size:.88rem;">Port = door number (80, 443, 22). Socket = IP + Port. <em>"123 Main St, Door 80"</em></p>
+      </div>
+      <div class="card green">
+        <h3>🤝 Handshake</h3>
+        <p style="font-size:.88rem;">Establishing a connection before sending data. <em>Like calling the restaurant before ordering.</em></p>
+      </div>
+      <div class="card yellow">
+        <h3>⏱ Latency</h3>
+        <p style="font-size:.88rem;">Time for a packet to travel one-way. <em>How fast the delivery driver drives.</em></p>
+      </div>
+      <div class="card orange">
+        <h3>🛣 Bandwidth</h3>
+        <p style="font-size:.88rem;">Max data per second. <em>Number of lanes on the highway. More lanes = more cars at once.</em></p>
+      </div>
+      <div class="card red">
+        <h3>🧠 Stateful vs Stateless</h3>
+        <p style="font-size:.88rem;"><strong>Stateless:</strong> drive-thru (forgets you). <strong>Stateful:</strong> sit-down restaurant (running tab).</p>
+      </div>
+    </div>
+    <div class="analogy" style="margin-top:18px;">
+      <strong>Common Mistake:</strong> Confusing bandwidth &amp; latency — a 10-lane highway (high bandwidth) can still be 500 miles long (high latency).
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 2 — TCP
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 2 — Transport Layer</div>
+    <h2>TCP — The <span style="color:var(--blue)">Reliable Courier</span></h2>
+    <p class="subtitle" style="margin-bottom:20px;">Every packet arrives, in order, without errors — guaranteed.</p>
+    <div class="two-col">
+      <div>
+        <h3>3-Way Handshake</h3>
+        <ul class="steps">
+          <li><div class="step-num">1</div><div><span class="kw">SYN</span> — Client: "I want to talk. My sequence is X."</div></li>
+          <li><div class="step-num">2</div><div><span class="kw-p">SYN-ACK</span> — Server: "I hear X. My sequence is Y."</div></li>
+          <li><div class="step-num">3</div><div><span class="kw-g">ACK</span> — Client: "I hear Y. Let's start!"</div></li>
+        </ul>
+        <div style="margin-top:10px; background:rgba(248,81,73,.08); border:1px solid rgba(248,81,73,.25); border-radius:8px; padding:12px 16px; font-size:.88rem;">
+          ⚠️ <strong>Expensive:</strong> NYC→Tokyo = ~200ms per round trip. Handshake happens <em>before</em> a single byte of your data is sent.
+        </div>
+      </div>
+      <div>
+        <h3>Connection Lifecycle</h3>
+        <div class="flow">
+          <div class="flow-step"><div class="n">1</div><div><strong>Establish</strong> — 3-Way Handshake</div></div>
+          <div class="flow-connector">▼</div>
+          <div class="flow-step"><div class="n">2</div><div><strong>Transfer</strong> — Receiver ACKs every packet; missing ones are resent</div></div>
+          <div class="flow-connector">▼</div>
+          <div class="flow-step"><div class="n">3</div><div><strong>Teardown</strong> — 4-way FIN/ACK close sequence</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 3 — UDP
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 2 — Transport Layer</div>
+    <h2>UDP — The <span style="color:var(--orange)">Reckless Fast Courier</span></h2>
+    <p class="subtitle" style="margin-bottom:20px;">Fire-and-forget. No handshake, no ACK, no ordering.</p>
+    <div class="analogy">Tossing flyers from a moving van — some blow away (dropped packets), some land out of order, but it is <em>incredibly fast</em>.</div>
+    <div style="height:16px;"></div>
+    <div class="card-grid card-grid-2" style="max-width:800px;">
+      <div class="card blue" style="border-top-color:var(--blue)">
+        <h3>✅ Use TCP when…</h3>
+        <ul style="padding-left:18px;">
+          <li>File downloads</li>
+          <li>Emails</li>
+          <li>Web browsing</li>
+          <li>Banking / e-commerce</li>
+        </ul>
+        <p style="font-size:.82rem; margin-top:8px; color:var(--muted);">Accuracy matters more than speed</p>
+      </div>
+      <div class="card orange" style="border-top-color:var(--orange)">
+        <h3>⚡ Use UDP when…</h3>
+        <ul style="padding-left:18px;">
+          <li>Live video streaming</li>
+          <li>Online multiplayer gaming</li>
+          <li>Voice / video calls</li>
+          <li>DNS lookups</li>
+        </ul>
+        <p style="font-size:.82rem; margin-top:8px; color:var(--muted);">Speed matters more than perfect accuracy</p>
+      </div>
+    </div>
+    <div class="analogy" style="margin-top:18px; border-left-color:var(--green);">
+      <strong>Key Insight:</strong> UDP isn't "bad". Dropping a Skype video frame is <em>better</em> than freezing the entire call waiting for a retransmission.
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 4 — TLS
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 2.5 — Security Layer</div>
+    <h2>TLS — The <span style="color:var(--green)">Security Envelope</span></h2>
+    <p class="subtitle" style="margin-bottom:16px;">TCP delivers data. TLS ensures nobody else can <em>read</em> it. → HTTPS</p>
+    <div class="analogy">You want to order a secret menu item. You don't want anyone on the phone line to hear your credit card number.</div>
+    <div style="height:14px;"></div>
+    <ul class="steps" style="max-width:740px;">
+      <li><div class="step-num">1</div><div><span class="kw">ClientHello</span> — "I want to speak securely. Here are the cipher suites I support."</div></li>
+      <li><div class="step-num">2</div><div><span class="kw-p">ServerHello + Certificate</span> — "Use cipher A. Here's my SSL ID card proving I'm the real restaurant."</div></li>
+      <li><div class="step-num">3</div><div><span class="kw-y">Key Exchange (Client)</span> — Verify ID card. Lock a secret key inside a box only the server can open (Public Key).</div></li>
+      <li><div class="step-num">4</div><div><span class="kw-y">Key Exchange (Server)</span> — Open the box with the Private Key.</div></li>
+      <li><div class="step-num">5</div><div><span class="kw-g">Encrypted!</span> — Both share the same symmetric key. All future messages are encrypted.</div></li>
+    </ul>
+    <div style="margin-top:14px; background:rgba(248,81,73,.08); border:1px solid rgba(248,81,73,.25); border-radius:8px; padding:12px 18px; font-size:.88rem; max-width:740px;">
+      ⚠️ TLS adds more round-trips <em>plus</em> CPU-intensive cryptographic math. This is why <strong>Connection Reuse (Keep-Alive)</strong> is critical — do this math only <em>once</em>.
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 5 — HTTP EVOLUTION
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 3 — Application Layer</div>
+    <h2>HTTP — The Language Inside the Pipes</h2>
+    <p class="subtitle" style="margin-bottom:24px;">TCP is the truck. HTTP is the order form printed on the boxes.</p>
+    <div class="http-timeline">
+      <div class="http-era">
+        <div class="http-badge tag-red" style="font-size:.85rem; padding:6px 16px;">HTTP/1.0</div>
+        <div class="http-card">
+          New TCP connection <strong>per resource</strong>.<br><br>
+          10 images = 10 handshakes.<br><br>
+          🐌 Brutally slow.
+        </div>
+      </div>
+      <div class="http-arrow">→</div>
+      <div class="http-era">
+        <div class="http-badge tag-yellow" style="font-size:.85rem; padding:6px 16px;">HTTP/1.1</div>
+        <div class="http-card">
+          <strong>Keep-Alive</strong> reuses connections.<br><br>
+          But: one request at a time in sequence.<br><br>
+          🚦 Head-of-Line Blocking.
+        </div>
+      </div>
+      <div class="http-arrow">→</div>
+      <div class="http-era">
+        <div class="http-badge tag-blue" style="font-size:.85rem; padding:6px 16px;">HTTP/2</div>
+        <div class="http-card">
+          <strong>Multiplexing</strong> — multiple streams on one TCP connection simultaneously.<br><br>
+          🚀 Multi-lane highway.
+        </div>
+      </div>
+      <div class="http-arrow">→</div>
+      <div class="http-era">
+        <div class="http-badge tag-purple" style="font-size:.85rem; padding:6px 16px;">HTTP/3</div>
+        <div class="http-card">
+          Replaces TCP with <strong>QUIC</strong> (UDP-based). No packet-level blocking. 1-step handshake.<br><br>
+          ⚡ Maximum speed.
+        </div>
+      </div>
+    </div>
+    <div class="analogy" style="margin-top:20px;">
+      <strong>Common Mistake:</strong> Confusing HTTP &amp; TCP. TCP rules the pipes; HTTP rules the <em>format</em> of what flows inside the pipes.
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 6 — KEEP-ALIVE
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 4</div>
+    <h2>Persistent Connections &amp; <span style="color:var(--cyan)">Keep-Alive</span></h2>
+    <p class="subtitle" style="margin-bottom:20px;">Why closing a connection after one request is a disaster</p>
+    <div class="two-col" style="max-width:900px;">
+      <div>
+        <h3>The "Tax" Every Request Pays</h3>
+        <div class="flow">
+          <div class="flow-step"><div class="n">1</div><div>DNS Lookup</div></div>
+          <div class="flow-step"><div class="n">2</div><div>TCP Handshake</div></div>
+          <div class="flow-step"><div class="n">3</div><div>TLS Handshake</div></div>
+          <div class="flow-step" style="border-color:var(--green); background:rgba(63,185,80,.08)"><div class="n" style="color:var(--green)">4</div><div><strong style="color:var(--green)">Actual HTTP Request (5ms)</strong></div></div>
+        </div>
+        <p style="font-size:.85rem; margin-top:10px; color:var(--red);">Steps 1–3 cost <strong>100–300ms</strong>. Repeating this every request is extreme waste.</p>
+      </div>
+      <div>
+        <h3>Keep-Alive Solution</h3>
+        <div class="card green">
+          <p style="font-size:.9rem; margin-bottom:10px;"><code style="color:var(--cyan);">Connection: keep-alive</code></p>
+          <p style="font-size:.88rem;">"Don't hang up — I might have more to ask."</p>
+          <p style="font-size:.88rem; margin-top:10px;">The TCP socket stays open. Next request skips steps 1–3 entirely → <strong>5ms total</strong>.</p>
+        </div>
+        <div style="margin-top:14px; background:rgba(255,149,0,.08); border:1px solid rgba(255,149,0,.25); border-radius:8px; padding:12px 16px; font-size:.85rem;">
+          <strong>⚠️ Production Warning:</strong> Don't keep connections open forever. Load balancers force-close idle connections after ~60s to free memory.
+        </div>
+        <div class="analogy" style="margin-top:10px; font-size:.85rem;">
+          Microservice A calls B 1,000×/sec without pooling → <span class="kw-r">port exhaustion</span> + 1,000 TLS handshakes/sec.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 7 — WEBSOCKETS
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 5</div>
+    <h2>WebSockets — The <span style="color:var(--purple)">Open Phone Line</span></h2>
+    <p class="subtitle" style="margin-bottom:16px;">HTTP only lets the Client ask first. What if the Server needs to push?</p>
+    <div class="two-col" style="max-width:900px;">
+      <div>
+        <h3>The Problem with HTTP</h3>
+        <div class="card red" style="font-size:.88rem;">
+          <strong>Polling (old solution):</strong><br>Client asks every 1 second:<br>"Any new messages?"<br>"Any new messages?"<br>"Any new messages?"<br>
+          <p style="margin-top:8px; color:var(--red);">Massively inefficient. Hammers the server.</p>
+        </div>
+        <div class="analogy" style="margin-top:12px; font-size:.85rem;">
+          HTTP = writing a letter &amp; waiting for a reply. WebSocket = keeping a phone call open indefinitely.
+        </div>
+      </div>
+      <div>
+        <h3>WebSocket Upgrade Flow</h3>
+        <ul class="steps">
+          <li><div class="step-num">1</div><div>Client sends HTTP with <code style="color:var(--cyan);">Upgrade: websocket</code></div></li>
+          <li><div class="step-num">2</div><div>Server replies <span class="kw-g">101 Switching Protocols</span></div></li>
+          <li><div class="step-num">3</div><div>HTTP request-response rules are dropped</div></li>
+          <li><div class="step-num">4</div><div><span class="kw-p">Full-duplex!</span> Both sides push data freely, anytime</div></li>
+        </ul>
+        <div style="margin-top:10px; background:rgba(248,81,73,.08); border:1px solid rgba(248,81,73,.25); border-radius:8px; padding:12px 16px; font-size:.85rem;">
+          ⚠️ <strong>Don't overuse:</strong> Server must hold thousands of open sockets — scaling &amp; load balancing become much harder.
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+      <span class="tag tag-purple">💬 Chat Apps</span>
+      <span class="tag tag-purple">📈 Live Stock Tickers</span>
+      <span class="tag tag-purple">⚽ Live Sports Scores</span>
+      <span class="tag tag-purple">🎮 Multiplayer Games</span>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 8 — REST
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 5.5 — API Paradigms</div>
+    <h2>REST — The <span style="color:var(--blue)">Standard Menu</span></h2>
+    <p class="subtitle" style="margin-bottom:20px;">The traditional, universal way of building APIs over HTTP</p>
+    <div class="two-col" style="max-width:900px;">
+      <div>
+        <div class="analogy">The standard restaurant menu. Order "Burger #1" — you get exactly what the chef decided, toppings and all. You can't customize.</div>
+        <h3>How it works</h3>
+        <div class="card blue" style="margin-top:8px; font-size:.9rem;">
+          Use HTTP methods on specific URLs (endpoints):<br><br>
+          <code style="color:var(--cyan);">GET  /api/users/123</code><br>
+          <code style="color:var(--green);">POST /api/orders</code><br>
+          <code style="color:var(--yellow);">PUT  /api/users/123</code><br>
+          <code style="color:var(--red);">DELETE /api/users/123</code>
+        </div>
+      </div>
+      <div>
+        <div class="card green" style="margin-bottom:14px;">
+          <h3 style="color:var(--green);">✅ Pros</h3>
+          <ul style="padding-left:18px; font-size:.88rem; margin-top:6px;">
+            <li>Standard &amp; predictable</li>
+            <li>Stateless — easy to scale</li>
+            <li>Very easy to cache</li>
+            <li>Every developer knows it</li>
+          </ul>
+        </div>
+        <div class="card red">
+          <h3 style="color:var(--red);">❌ Cons</h3>
+          <ul style="padding-left:18px; font-size:.88rem; margin-top:6px;">
+            <li><strong>Over-fetching:</strong> Get the entire user object when you only need the email</li>
+            <li><strong>Under-fetching:</strong> Need separate requests for user + orders</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 9 — GRAPHQL + gRPC
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 5.5 — API Paradigms</div>
+    <h2>GraphQL &amp; gRPC</h2>
+    <p class="subtitle" style="margin-bottom:18px;">Two powerful alternatives solving REST's shortcomings</p>
+    <div class="card-grid card-grid-2" style="max-width:900px;">
+      <div class="card purple">
+        <h3>GraphQL — The Custom Build-A-Burger Form</h3>
+        <p style="font-size:.85rem;"><em>Tell the chef exactly: "Patty only, no bun, add pickles, fries in the same box."</em></p>
+        <ul style="padding-left:18px; margin-top:10px; font-size:.88rem;">
+          <li>Single POST to <code>/graphql</code></li>
+          <li>Query specifies exact fields needed</li>
+          <li class="kw-g">✓ No over/under-fetching</li>
+          <li class="kw-g">✓ Great for mobile bandwidth</li>
+          <li style="color:var(--red);">✗ Harder to cache</li>
+          <li style="color:var(--red);">✗ Complex queries can overload server</li>
+        </ul>
+      </div>
+      <div class="card cyan" style="border-top-color:var(--cyan)">
+        <h3 style="color:var(--cyan);">gRPC — The Kitchen Walkie-Talkie</h3>
+        <p style="font-size:.85rem;"><em>Chef A yells "7-B-Action!" Chef B instantly knows. Not human-readable but blindingly fast.</em></p>
+        <ul style="padding-left:18px; margin-top:10px; font-size:.88rem;">
+          <li>Binary data (Protobufs) over <strong>HTTP/2</strong></li>
+          <li>Call server functions like local functions</li>
+          <li class="kw-g">✓ Extremely fast serialization</li>
+          <li class="kw-g">✓ Strongly typed</li>
+          <li class="kw-g">✓ HTTP/2 multiplexing built-in</li>
+          <li style="color:var(--red);">✗ Not browser-friendly without adapter</li>
+          <li style="color:var(--red);">✗ Not human-readable in network tabs</li>
+        </ul>
+      </div>
+    </div>
+    <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+      <span class="tag tag-blue">REST → Public APIs</span>
+      <span class="tag tag-purple">GraphQL → Mobile / Complex frontends</span>
+      <span class="tag tag-orange">gRPC → Microservice-to-Microservice</span>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 10 — VISUALIZING FLOWS
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 6</div>
+    <h2>Visualizing Real-World Flows</h2>
+    <p class="subtitle" style="margin-bottom:20px;">How everything comes together in production</p>
+    <div class="two-col" style="max-width:940px;">
+      <div>
+        <h3>🌐 Browser Loading a Website</h3>
+        <div class="flow">
+          <div class="flow-step"><div class="n">1</div><div>DNS resolves <code>www.site.com</code> → IP</div></div>
+          <div class="flow-connector">▼</div>
+          <div class="flow-step"><div class="n">2</div><div>TCP Handshake + TLS Handshake</div></div>
+          <div class="flow-connector">▼</div>
+          <div class="flow-step"><div class="n">3</div><div>Request <code>index.html</code> — connection stays <strong>Keep-Alive</strong></div></div>
+          <div class="flow-connector">▼</div>
+          <div class="flow-step" style="border-color:var(--blue)"><div class="n">4</div><div><span class="kw">HTTP/2 Multiplex</span> — <code>style.css</code> and <code>script.js</code> stream down <em>simultaneously</em> on the same connection</div></div>
+        </div>
+      </div>
+      <div>
+        <h3>⚖️ AWS ALB → Microservices</h3>
+        <div class="flow">
+          <div class="flow-step"><div class="n">1</div><div>Millions of mobile clients connect via unpredictable networks</div></div>
+          <div class="flow-connector">▼</div>
+          <div class="flow-step" style="border-color:var(--purple)"><div class="n">2</div><div>Load Balancer <span class="kw-p">terminates</span> all complex TCP/TLS connections</div></div>
+          <div class="flow-connector">▼</div>
+          <div class="flow-step" style="border-color:var(--green)"><div class="n">3</div><div>LB talks to backends via pre-established <span class="kw-g">Keep-Alive connection pool</span></div></div>
+          <div class="flow-connector">▼</div>
+          <div class="flow-step"><div class="n">4</div><div>Backends never pay the TCP/TLS handshake tax. <span class="kw-g">Maximum throughput.</span></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 11 — PERFORMANCE SUMMARY TABLE
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Section 7</div>
+    <h2>Performance &amp; Tradeoffs — Decision Table</h2>
+    <p class="subtitle" style="margin-bottom:20px;">Pick the right tool for the right job</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Scenario / Need</th>
+          <th>Protocol / Tech</th>
+          <th>Why?</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>🎮 Live Gaming / Zoom Call</td>
+          <td><span class="tag tag-orange">UDP</span></td>
+          <td>Dropped frames &gt; lag. TCP retries would freeze the game.</td>
+        </tr>
+        <tr>
+          <td>🌐 Fetching a web page</td>
+          <td><span class="tag tag-blue">HTTP/2 or HTTP/3</span></td>
+          <td>Reliable (TCP/QUIC) + multiplexed so resources don't block each other.</td>
+        </tr>
+        <tr>
+          <td>💬 Chat Application</td>
+          <td><span class="tag tag-purple">WebSocket</span></td>
+          <td>Server pushes new message to User B instantly — no polling needed.</td>
+        </tr>
+        <tr>
+          <td>🔗 Service A → Service B</td>
+          <td><span class="tag tag-green">HTTP Keep-Alive Pool</span></td>
+          <td>Avoids CPU-heavy TLS handshake penalty on 1,000 calls/sec.</td>
+        </tr>
+        <tr>
+          <td>📱 Mobile App API</td>
+          <td><span class="tag tag-purple">GraphQL</span></td>
+          <td>Fetch only needed fields, saving mobile bandwidth &amp; roundtrips.</td>
+        </tr>
+        <tr>
+          <td>⚡ Microservice-to-Microservice</td>
+          <td><span class="tag tag-orange">gRPC</span></td>
+          <td>Binary Protobufs over HTTP/2 = smallest payload, fastest parse.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       SLIDE 12 — FINAL CHECKLIST
+  ══════════════════════════════════════════════════ -->
+  <section class="slide">
+    <div class="section-tag">Final Summary</div>
+    <h2 style="margin-bottom:20px;">What You Now Know ✅</h2>
+    <ul class="checklist">
+      <li><div class="check-icon">✓</div><div><span class="kw">TCP</span> is reliable &amp; ordered. <span class="kw-o">UDP</span> is fast &amp; fire-and-forget. Pick based on accuracy vs speed.</div></li>
+      <li><div class="check-icon">✓</div><div><span class="kw-g">TLS</span> adds encryption on top of TCP. It's expensive — reuse connections!</div></li>
+      <li><div class="check-icon">✓</div><div><span class="kw">HTTP/1.1</span> (Keep-Alive) → <span class="kw">HTTP/2</span> (Multiplex) → <span class="kw-p">HTTP/3</span> (QUIC/UDP)</div></li>
+      <li><div class="check-icon">✓</div><div><span class="kw-y">Keep-Alive</span> is mandatory in microservices. Persistent connection pools save 100–300ms per call.</div></li>
+      <li><div class="check-icon">✓</div><div><span class="kw-p">WebSockets</span> let the server push data without being asked. Perfect for real-time apps.</div></li>
+      <li><div class="check-icon">✓</div><div><span class="kw">REST</span> → standard. <span class="kw-p">GraphQL</span> → precise fetching. <span class="kw-o">gRPC</span> → blazing server-to-server.</div></li>
+    </ul>
+    <div style="margin-top:24px; text-align:center;">
+      <div class="title-big" style="font-size:1.8rem;">You're ready for System Design Interviews 🚀</div>
+    </div>
+  </section>
+
+</div><!-- /.deck -->
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  const bar    = document.getElementById('progress-bar');
+  const ctr    = document.getElementById('counter');
+  let current  = 0;
+
+  function goTo(n) {
+    slides[current].classList.add('leaving');
+    setTimeout(() => slides[current].classList.remove('leaving'), 450);
+    slides[current].classList.remove('active');
+    current = (n + slides.length) % slides.length;
+    slides[current].classList.add('active');
+    bar.style.width = ((current / (slides.length - 1)) * 100) + '%';
+    ctr.textContent  = (current + 1) + ' / ' + slides.length;
+  }
+
+  document.getElementById('btn-next').addEventListener('click', () => goTo(current + 1));
+  document.getElementById('btn-prev').addEventListener('click', () => goTo(current - 1));
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown'  || e.key === ' ') goTo(current + 1);
+    if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')                      goTo(current - 1);
+  });
+
+  // init progress bar
+  bar.style.width = '0%';
+  ctr.textContent = '1 / ' + slides.length;
+</script>
+</body>
+</html>

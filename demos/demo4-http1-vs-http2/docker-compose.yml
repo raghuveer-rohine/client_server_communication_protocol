@@ -1,0 +1,31 @@
+version: "3.8"
+
+# Demo 4: HTTP/1.1 vs HTTP/2 — Waterfall Comparison
+#
+# HOW TO DEMO:
+#   1. bash generate_certs.sh
+#   2. bash generate_images.sh
+#   3. docker compose up --build
+#   4. Open http://localhost:8081  (HTTP/1.1) in Chrome → DevTools → Network
+#   5. Open https://localhost:8082 (HTTP/2) in Chrome → DevTools → Network
+#   6. Compare the waterfall charts side by side!
+
+services:
+  http1-server:
+    image: nginx:alpine
+    container_name: http1-server
+    ports:
+      - "8081:80"
+    volumes:
+      - ./nginx-http1/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./html:/usr/share/nginx/html:ro
+
+  http2-server:
+    image: nginx:alpine
+    container_name: http2-server
+    ports:
+      - "8082:443"
+    volumes:
+      - ./nginx-http2/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./html:/usr/share/nginx/html:ro
+      - ./certs:/etc/nginx/certs:ro

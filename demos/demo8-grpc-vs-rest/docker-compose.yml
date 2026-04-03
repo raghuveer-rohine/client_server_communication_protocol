@@ -1,0 +1,48 @@
+version: "3.8"
+
+# Demo 8: gRPC vs REST — Microservice Speed Benchmark
+#
+# HOW TO RUN:
+#   docker compose up --build
+#   The benchmark container will auto-run and print results.
+
+services:
+  rest-server:
+    build: ./rest-server
+    container_name: rest-server
+    networks:
+      - demo-net
+
+  grpc-server:
+    build:
+      context: .
+      dockerfile: grpc-server/Dockerfile
+    container_name: grpc-server
+    volumes:
+      - ./proto:/proto:ro
+    networks:
+      - demo-net
+
+  benchmark:
+    build:
+      context: .
+      dockerfile: benchmark/Dockerfile
+    container_name: grpc-benchmark
+    depends_on:
+      - rest-server
+      - grpc-server
+    volumes:
+      - ./proto:/proto:ro
+    # Wait for servers to be ready
+    command: >
+      sh -c "
+        sleep 3 &&
+        python -m grpc_tools.protoc -I/proto --python_out=. --grpc_python_out=. /proto/user.proto &&
+        python benchmark.py rest-server grpc-server
+      "
+    networks:
+      - demo-net
+
+networks:
+  demo-net:
+    driver: bridge

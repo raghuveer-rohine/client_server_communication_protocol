@@ -1,0 +1,28 @@
+version: "3.8"
+
+# Demo 5: Keep-Alive vs No Keep-Alive — Performance
+#
+# HOW TO RUN:
+#   docker compose up --build -d
+#   docker compose exec client python benchmark.py server
+
+services:
+  server:
+    build: .
+    container_name: keepalive-server
+    command: python server.py
+    networks:
+      - demo-net
+
+  client:
+    build: .
+    container_name: keepalive-client
+    command: sleep infinity
+    depends_on:
+      - server
+    networks:
+      - demo-net
+
+networks:
+  demo-net:
+    driver: bridge

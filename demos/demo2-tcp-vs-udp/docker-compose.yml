@@ -1,0 +1,28 @@
+version: "3.8"
+
+# Demo 2: TCP vs UDP — Packet Loss Comparison
+# Run: docker compose up --build
+# Then: docker compose exec client python client.py server
+
+services:
+  server:
+    build: .
+    container_name: tcp-udp-server
+    command: python server.py
+    cap_add:
+      - NET_ADMIN  # needed for tc netem (simulating packet loss)
+    networks:
+      - demo-net
+
+  client:
+    build: .
+    container_name: tcp-udp-client
+    command: sleep infinity
+    depends_on:
+      - server
+    networks:
+      - demo-net
+
+networks:
+  demo-net:
+    driver: bridge

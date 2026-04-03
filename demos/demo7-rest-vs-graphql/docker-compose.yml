@@ -1,0 +1,15 @@
+version: "3.8"
+
+# Demo 7: REST vs GraphQL — Side-by-Side Comparison
+#
+# HOW TO RUN:
+#   docker compose up --build
+#   Open http://localhost:5000 in browser
+#   Click "Fetch via REST" and "Fetch via GraphQL" to compare
+
+services:
+  server:
+    build: .
+    container_name: rest-vs-graphql
+    ports:
+      - "5001:5000"

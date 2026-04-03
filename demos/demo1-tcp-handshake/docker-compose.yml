@@ -1,0 +1,17 @@
+version: "3.8"
+
+# Demo 1: TCP 3-Way Handshake Visualization
+# This runs a simple TCP server. You make a connection and capture the handshake with tcpdump.
+
+services:
+  tcp-server:
+    build: .
+    container_name: tcp-server
+    ports:
+      - "9000:9000"
+    networks:
+      - handshake-net
+
+networks:
+  handshake-net:
+    driver: bridge

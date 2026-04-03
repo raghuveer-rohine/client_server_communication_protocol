@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HTTP/1.1 vs HTTP/2 — Image Load Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #1a1a2e; color: #eee; }
+        h1 { color: #e94560; }
+        .grid { display: flex; flex-wrap: wrap; gap: 10px; }
+        .grid img { width: 150px; height: 150px; border: 2px solid #0f3460; border-radius: 8px; }
+        .info { background: #16213e; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        #timer { font-size: 2em; color: #e94560; }
+    </style>
+</head>
+<body>
+    <h1>Image Loading Test</h1>
+    <div class="info">
+        <p>This page loads <strong>20 images</strong>. Open <strong>DevTools → Network tab</strong> to see the waterfall.</p>
+        <p><strong>HTTP/1.1:</strong> Images load in a staircase pattern (sequential, max 6 connections).</p>
+        <p><strong>HTTP/2:</strong> Images load in parallel (multiplexed over 1 connection).</p>
+        <p>Total load time: <span id="timer">measuring...</span></p>
+    </div>
+    <div class="grid" id="grid"></div>
+
+    <script>
+        const start = performance.now();
+        const grid = document.getElementById('grid');
+        let loaded = 0;
+        const total = 20;
+
+        // Load 20 different images (using placeholder service with cache-busting)
+        for (let i = 1; i <= total; i++) {
+            const img = document.createElement('img');
+            // Each image is a unique 150x150 colored square served by nginx
+            img.src = `/images/img${i}.jpg?t=${Date.now()}`;
+            img.alt = `Image ${i}`;
+            img.onload = img.onerror = () => {
+                loaded++;
+                if (loaded === total) {
+                    const elapsed = ((performance.now() - start) / 1000).toFixed(2);
+                    document.getElementById('timer').textContent = `${elapsed} seconds`;
+                }
+            };
+            grid.appendChild(img);
+        }
+    </script>
+</body>
+</html>
